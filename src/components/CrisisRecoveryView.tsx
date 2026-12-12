@@ -1,22 +1,27 @@
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, ShieldAlert } from 'lucide-react';
 import type { DemoMission, ShipReadiness } from '../types/mission';
-import { formatCountdown } from '../utils/missionLogic';
+import { formatSecondsHMS, getTimerUrgency } from '../utils/timerLogic';
 
 interface CrisisRecoveryViewProps {
   mission: DemoMission;
   readiness: ShipReadiness;
+  remainingSeconds: number;
+  isTimerRunning: boolean;
   onReturnToScope: () => void;
 }
 
 export function CrisisRecoveryView({
   mission,
   readiness,
+  remainingSeconds,
+  isTimerRunning,
   onReturnToScope,
 }: CrisisRecoveryViewProps) {
   const remainingLocked = mission.scopeItems.filter(
     (item) => item.bucket === 'locked' && !item.done,
   );
   const cutCount = mission.scopeItems.filter((item) => item.bucket === 'kill').length;
+  const timerUrgency = getTimerUrgency(remainingSeconds);
 
   const readinessTone =
     readiness.level === 'healthy'
@@ -31,6 +36,13 @@ export function CrisisRecoveryView({
       : readiness.level === 'caution'
         ? 'bg-amber-500'
         : 'bg-slate-400';
+
+  const clockTone =
+    timerUrgency === 'critical'
+      ? 'text-red-300'
+      : timerUrgency === 'caution'
+        ? 'text-amber-300'
+        : 'text-slate-50';
 
   return (
     <section
@@ -101,14 +113,20 @@ export function CrisisRecoveryView({
         </div>
 
         <div className="rounded-lg border border-slate-800/90 bg-[#0F1522] p-4">
-          <p className="text-xs font-medium text-slate-400">Mission Clock Budget</p>
+          <p className="text-xs font-medium text-slate-400">Time Remaining</p>
           <div className="mt-2 flex items-center gap-2">
             <Clock className="h-4 w-4 text-slate-400" aria-hidden="true" />
-            <span className="font-mono text-2xl font-bold text-slate-50 tabular-nums">
-              {formatCountdown(mission.durationHours)}
+            <span className={`font-mono text-2xl font-bold tabular-nums ${clockTone}`}>
+              {formatSecondsHMS(remainingSeconds)}
             </span>
           </div>
-          <p className="mt-2.5 text-xs text-slate-400">Static clock in Stage 1</p>
+          <p className="mt-2.5 text-xs text-slate-400">
+            {remainingSeconds <= 0
+              ? 'Clock expired'
+              : isTimerRunning
+                ? 'Live countdown active'
+                : 'Countdown paused'}
+          </p>
         </div>
 
         <div className="rounded-lg border border-slate-800/90 bg-[#0F1522] p-4">

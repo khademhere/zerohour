@@ -1,26 +1,36 @@
-import { AlertTriangle, ChevronDown, Clock, Shield } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Shield } from 'lucide-react';
 import type { DemoMission, ShipReadiness } from '../types/mission';
-import { formatCountdown } from '../utils/missionLogic';
+import { CountdownControl } from './CountdownControl';
 
 interface TopStatusBarProps {
   missions: DemoMission[];
   activeMission: DemoMission;
   readiness: ShipReadiness;
+  remainingSeconds: number;
+  isTimerRunning: boolean;
   isCrisisActive: boolean;
   onSelectMission: (missionId: string) => void;
   onTriggerPanic: () => void;
+  onToggleTimerRunning: () => void;
+  onAdjustTimerSeconds: (deltaSeconds: number) => void;
+  onSetTimerHours: (hours: number) => void;
+  onResetTimer: () => void;
 }
 
 export function TopStatusBar({
   missions,
   activeMission,
   readiness,
+  remainingSeconds,
+  isTimerRunning,
   isCrisisActive,
   onSelectMission,
   onTriggerPanic,
+  onToggleTimerRunning,
+  onAdjustTimerSeconds,
+  onSetTimerHours,
+  onResetTimer,
 }: TopStatusBarProps) {
-  const countdownText = formatCountdown(activeMission.durationHours);
-
   const readinessBarColor =
     readiness.level === 'healthy'
       ? 'bg-emerald-500'
@@ -57,7 +67,7 @@ export function TopStatusBar({
             <span className="hidden h-4 w-px bg-slate-800 sm:block" aria-hidden="true" />
 
             <div className="flex min-w-0 items-center gap-2">
-              <span className="hidden truncate text-sm font-medium text-slate-200 sm:block sm:max-w-[220px] lg:max-w-[260px] xl:max-w-[400px]">
+              <span className="hidden truncate text-sm font-medium text-slate-200 sm:block sm:max-w-[200px] lg:max-w-[240px] xl:max-w-[360px]">
                 {activeMission.title}
               </span>
               <span className="shrink-0 rounded border border-slate-700/80 bg-slate-800/70 px-1.5 py-0.5 text-[10px] font-medium text-slate-300 whitespace-nowrap sm:text-[11px]">
@@ -78,7 +88,7 @@ export function TopStatusBar({
                 aria-label="Switch active demo mission"
                 value={activeMission.id}
                 onChange={(e) => onSelectMission(e.target.value)}
-                className="h-9 w-56 appearance-none rounded-md border border-slate-700/80 bg-[#121927] pl-3 pr-8 text-xs font-medium text-slate-100 transition-colors hover:border-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+                className="h-9 w-52 appearance-none rounded-md border border-slate-700/80 bg-[#121927] pl-3 pr-8 text-xs font-medium text-slate-100 transition-colors hover:border-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 xl:w-56"
               >
                 {missions.map((mission) => (
                   <option
@@ -96,18 +106,17 @@ export function TopStatusBar({
               />
             </div>
 
-            {/* Desktop Countdown Clock */}
-            <div
-              className="hidden shrink-0 items-center gap-1.5 rounded-md border border-slate-800 bg-[#0F1522] px-2.5 py-1.5 lg:flex"
-              title="Mission time budget"
-            >
-              <Clock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-              <span
-                data-testid="countdown-display"
-                className="font-mono text-sm font-semibold tracking-wider text-slate-100 tabular-nums"
-              >
-                {countdownText}
-              </span>
+            {/* Desktop Live Countdown Clock */}
+            <div className="hidden lg:block">
+              <CountdownControl
+                remainingSeconds={remainingSeconds}
+                isRunning={isTimerRunning}
+                durationHours={activeMission.durationHours}
+                onToggleRunning={onToggleTimerRunning}
+                onAdjustSeconds={onAdjustTimerSeconds}
+                onSetHours={onSetTimerHours}
+                onReset={onResetTimer}
+              />
             </div>
 
             {/* Desktop Ship-Readiness Meter */}
@@ -156,8 +165,8 @@ export function TopStatusBar({
           </div>
         </div>
 
-        {/* Mobile/Tablet Row 2: Mission Switcher + Clock + Compact Readiness */}
-        <div className="flex items-center gap-2 border-t border-slate-800/70 py-2 lg:hidden">
+        {/* Mobile/Tablet Row 2: Mission Switcher + Live Clock + Compact Readiness */}
+        <div className="flex items-center gap-1.5 border-t border-slate-800/70 py-2 sm:gap-2 lg:hidden">
           <div className="relative min-w-0 flex-1">
             <label htmlFor="mission-switcher-mobile" className="sr-only">
               Switch active demo mission
@@ -167,7 +176,7 @@ export function TopStatusBar({
               aria-label="Switch active demo mission"
               value={activeMission.id}
               onChange={(e) => onSelectMission(e.target.value)}
-              className="h-9 w-full appearance-none rounded-md border border-slate-700/80 bg-[#121927] pl-2.5 pr-7 text-xs font-medium text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+              className="h-9 w-full appearance-none rounded-md border border-slate-700/80 bg-[#121927] pl-2 pr-6 text-xs font-medium text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
             >
               {missions.map((mission) => (
                 <option
@@ -180,34 +189,35 @@ export function TopStatusBar({
               ))}
             </select>
             <ChevronDown
-              className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+              className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
               aria-hidden="true"
             />
           </div>
 
-          <div
-            className="flex h-9 shrink-0 items-center gap-1 rounded-md border border-slate-800 bg-[#0F1522] px-2"
-            title="Mission time budget"
-          >
-            <Clock className="h-3 w-3 text-slate-400" aria-hidden="true" />
-            <span className="font-mono text-xs font-semibold text-slate-100 tabular-nums">
-              {countdownText}
-            </span>
-          </div>
+          <CountdownControl
+            remainingSeconds={remainingSeconds}
+            isRunning={isTimerRunning}
+            durationHours={activeMission.durationHours}
+            compact
+            onToggleRunning={onToggleTimerRunning}
+            onAdjustSeconds={onAdjustTimerSeconds}
+            onSetHours={onSetTimerHours}
+            onReset={onResetTimer}
+          />
 
           <div
             className="flex h-9 shrink-0 flex-col justify-center rounded-md border border-slate-800 bg-[#0F1522] px-2"
             aria-label={`Ship-Readiness ${readiness.percentage} percent`}
           >
             <div className="flex items-center gap-1">
-              <span className={`font-mono text-xs font-semibold tabular-nums ${readinessTextColor}`}>
+              <span className={`font-mono text-[11px] font-semibold tabular-nums ${readinessTextColor}`}>
                 {readiness.percentage}%
               </span>
               <span className="font-mono text-[10px] text-slate-400 tabular-nums">
                 {readiness.doneCount}/{readiness.totalCount}
               </span>
             </div>
-            <div className="mt-0.5 h-1 w-14 overflow-hidden rounded-full bg-slate-800">
+            <div className="mt-0.5 h-1 w-11 overflow-hidden rounded-full bg-slate-800">
               <div
                 className={`h-full rounded-full ${readinessBarColor}`}
                 style={{ width: `${readiness.percentage}%` }}

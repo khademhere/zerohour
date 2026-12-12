@@ -8,9 +8,11 @@ import { WorkspaceTabs } from './components/WorkspaceTabs';
 import { DEMO_MISSIONS } from './data/demoMissions';
 import type {
   DemoMission,
+  MissionTimerState,
   PersistedStage1State,
   ScopeBucket,
   ScopeItem,
+  TimelinePhase,
   WorkspaceTab,
 } from './types/mission';
 import { calculateShipReadiness, getMissionById } from './utils/missionLogic';
@@ -22,12 +24,27 @@ import {
   updateScopeItem,
 } from './utils/scopeOperations';
 import { loadStage1State, saveStage1State } from './utils/storage';
+import {
+  addTimelineTask,
+  deleteTimelineTask,
+  reassignTimelineTask,
+  toggleTimelineTaskDone,
+} from './utils/timelineOperations';
+import {
+  adjustTimerBySeconds,
+  createDefaultTimerState,
+  getLiveRemainingSeconds,
+  resetTimerToMissionDuration,
+  setTimerRemainingHours,
+  toggleTimerRunning,
+} from './utils/timerLogic';
 
 export default function App() {
   const [state, setState] = useState<PersistedStage1State>(() =>
     loadStage1State(DEMO_MISSIONS),
   );
   const [pendingTrapPromptId, setPendingTrapPromptId] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
     saveStage1State(state);
@@ -38,14 +55,57 @@ export default function App() {
       DEMO_MISSIONS.map((mission) => ({
         ...mission,
         scopeItems: state.scopeByMission[mission.id] ?? mission.scopeItems,
+        phases: state.phasesByMission[mission.id] ?? mission.phases,
       })),
-    [state.scopeByMission],
+    [state.scopeByMission, state.phasesByMission],
   );
 
   const activeMission = useMemo(
     () => getMissionById(resolvedMissions, state.activeMissionId),
     [resolvedMissions, state.activeMissionId],
   );
+
+  const activeTimer = useMemo<MissionTimerState>(() => {
+    return (
+      state.timersByMission[activeMission.id] ??
+      createDefaultTimerState(activeMission.durationHours, nowMs)
+    );
+  }, [state.timersByMission, activeMission.id, activeMission.durationHours, nowMs]);
+
+  const liveRemainingSeconds = useMemo(
+    () => getLiveRemainingSeconds(activeTimer, nowMs),
+    [activeTimer, nowMs],
+  );
+
+  // Smooth 1-second tick whenever the active mission's timer is running
+  useEffect(() => {
+    if (!activeTimer.isRunning) {
+      return;
+    }
+    const interval = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+
+    return () => window.clearInterval(interval);
+  }, [activeTimer.isRunning, activeMission.id]);
+
+  // Cleanly stop timer state at 00:00:00 if a running clock reaches zero
+  useEffect(() => {
+    if (activeTimer.isRunning && liveRemainingSeconds === 0) {
+      const stamp = Date.now();
+      setState((prev) => ({
+        ...prev,
+        timersByMission: {
+          ...prev.timersByMission,
+          [activeMission.id]: {
+            remainingSeconds: 0,
+            isRunning: false,
+            lastUpdatedAt: stamp,
+          },
+        },
+      }));
+    }
+  }, [activeTimer.isRunning, liveRemainingSeconds, activeMission.id]);
 
   const readiness = useMemo(
     () => calculateShipReadiness(activeMission.scopeItems),
@@ -69,8 +129,48 @@ export default function App() {
     });
   };
 
+  const updateActivePhases = (updater: (current: TimelinePhase[]) => TimelinePhase[]) => {
+    setState((prev) => {
+      const missionId = prev.activeMissionId;
+      const baseMission = getMissionById(DEMO_MISSIONS, missionId);
+      const currentPhases = prev.phasesByMission[missionId] ?? baseMission.phases;
+      const nextPhases = updater(currentPhases);
+
+      return {
+        ...prev,
+        phasesByMission: {
+          ...prev.phasesByMission,
+          [missionId]: nextPhases,
+        },
+      };
+    });
+  };
+
+  const updateActiveTimer = (
+    updater: (current: MissionTimerState, stamp: number) => MissionTimerState,
+  ) => {
+    const stamp = Date.now();
+    setNowMs(stamp);
+    setState((prev) => {
+      const missionId = prev.activeMissionId;
+      const baseMission = getMissionById(DEMO_MISSIONS, missionId);
+      const currentTimer =
+        prev.timersByMission[missionId] ??
+        createDefaultTimerState(baseMission.durationHours, stamp);
+
+      return {
+        ...prev,
+        timersByMission: {
+          ...prev.timersByMission,
+          [missionId]: updater(currentTimer, stamp),
+        },
+      };
+    });
+  };
+
   const handleSelectMission = (missionId: string) => {
     setPendingTrapPromptId(null);
+    setNowMs(Date.now());
     setState((prev) => ({ ...prev, activeMissionId: missionId }));
   };
 
@@ -82,6 +182,7 @@ export default function App() {
     setState((prev) => ({ ...prev, activeTab: 'crisis' }));
   };
 
+  // Scope Triage handlers
   const handleToggleDone = (itemId: string) => {
     updateActiveScope((items) => toggleScopeItemDone(items, itemId));
   };
@@ -117,15 +218,71 @@ export default function App() {
     updateActiveScope((items) => deleteScopeItem(items, itemId));
   };
 
+  // Timeline handlers
+  const handleToggleTimelineTask = (phaseId: string, taskId: string) => {
+    updateActivePhases((phases) => toggleTimelineTaskDone(phases, phaseId, taskId));
+  };
+
+  const handleReassignTimelineTask = (
+    phaseId: string,
+    taskId: string,
+    newTeammateId: string,
+  ) => {
+    updateActivePhases((phases) =>
+      reassignTimelineTask(phases, phaseId, taskId, newTeammateId),
+    );
+  };
+
+  const handleAddTimelineTask = (
+    phaseId: string,
+    input: {
+      title: string;
+      teammateId: string;
+      deliverable?: string;
+      hoursLabel?: string;
+    },
+  ) => {
+    updateActivePhases((phases) => addTimelineTask(phases, phaseId, input));
+  };
+
+  const handleDeleteTimelineTask = (phaseId: string, taskId: string) => {
+    updateActivePhases((phases) => deleteTimelineTask(phases, phaseId, taskId));
+  };
+
+  // Countdown Timer handlers
+  const handleToggleTimerRunning = () => {
+    updateActiveTimer((timer, stamp) => toggleTimerRunning(timer, stamp));
+  };
+
+  const handleAdjustTimerSeconds = (deltaSeconds: number) => {
+    updateActiveTimer((timer, stamp) => adjustTimerBySeconds(timer, deltaSeconds, stamp));
+  };
+
+  const handleSetTimerHours = (hours: number) => {
+    updateActiveTimer((timer, stamp) => setTimerRemainingHours(timer, hours, stamp));
+  };
+
+  const handleResetTimer = () => {
+    updateActiveTimer((_, stamp) =>
+      resetTimerToMissionDuration(activeMission.durationHours, stamp),
+    );
+  };
+
   return (
     <div className="min-h-screen bg-[#090D16] text-slate-100">
       <TopStatusBar
         missions={resolvedMissions}
         activeMission={activeMission}
         readiness={readiness}
+        remainingSeconds={liveRemainingSeconds}
+        isTimerRunning={activeTimer.isRunning}
         isCrisisActive={state.activeTab === 'crisis'}
         onSelectMission={handleSelectMission}
         onTriggerPanic={handleTriggerPanic}
+        onToggleTimerRunning={handleToggleTimerRunning}
+        onAdjustTimerSeconds={handleAdjustTimerSeconds}
+        onSetTimerHours={handleSetTimerHours}
+        onResetTimer={handleResetTimer}
       />
 
       <WorkspaceTabs activeTab={state.activeTab} onSelectTab={handleSelectTab} />
@@ -145,7 +302,13 @@ export default function App() {
           />
         )}
         {state.activeTab === 'timeline' && (
-          <TeamTimelineView mission={activeMission} />
+          <TeamTimelineView
+            mission={activeMission}
+            onToggleTaskDone={handleToggleTimelineTask}
+            onReassignTask={handleReassignTimelineTask}
+            onAddTask={handleAddTimelineTask}
+            onDeleteTask={handleDeleteTimelineTask}
+          />
         )}
         {state.activeTab === 'setup' && (
           <MissionSetupView
@@ -158,6 +321,8 @@ export default function App() {
           <CrisisRecoveryView
             mission={activeMission}
             readiness={readiness}
+            remainingSeconds={liveRemainingSeconds}
+            isTimerRunning={activeTimer.isRunning}
             onReturnToScope={() => handleSelectTab('scope')}
           />
         )}

@@ -4,6 +4,8 @@ export type ScopeBucket = 'locked' | 'stretch' | 'kill';
 
 export type ReadinessLevel = 'healthy' | 'caution' | 'low';
 
+export type TimerUrgency = 'normal' | 'caution' | 'critical';
+
 export interface Teammate {
   id: string;
   name: string;
@@ -30,6 +32,7 @@ export interface PhaseTask {
   title: string;
   deliverable: string;
   hoursLabel: string;
+  done?: boolean;
 }
 
 export interface TimelinePhase {
@@ -39,6 +42,12 @@ export interface TimelinePhase {
   windowLabel: string;
   objective: string;
   tasks: PhaseTask[];
+}
+
+export interface MissionTimerState {
+  remainingSeconds: number;
+  isRunning: boolean;
+  lastUpdatedAt: number;
 }
 
 export interface DemoMission {
@@ -67,4 +76,6 @@ export interface PersistedStage1State {
   activeMissionId: string;
   activeTab: WorkspaceTab;
   scopeByMission: Record<string, ScopeItem[]>;
+  phasesByMission: Record<string, TimelinePhase[]>;
+  timersByMission: Record<string, MissionTimerState>;
 }
