@@ -2,7 +2,7 @@ export type WorkspaceTab = 'scope' | 'timeline' | 'setup' | 'crisis';
 
 export type ScopeBucket = 'locked' | 'stretch' | 'kill';
 
-export type ReadinessLevel = 'healthy' | 'caution' | 'critical';
+export type ReadinessLevel = 'healthy' | 'caution' | 'low';
 
 export interface Teammate {
   id: string;
@@ -66,4 +66,5 @@ export interface ShipReadiness {
 export interface PersistedStage1State {
   activeMissionId: string;
   activeTab: WorkspaceTab;
+  scopeByMission: Record<string, ScopeItem[]>;
 }

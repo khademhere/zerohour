@@ -42,7 +42,7 @@ test('calculateShipReadiness handles empty locked MVP and ignores stretch/kill i
   ]);
   assert.equal(empty.totalCount, 0);
   assert.equal(empty.percentage, 0);
-  assert.equal(empty.level, 'critical');
+  assert.equal(empty.level, 'low');
 });
 
 test('formatCountdown formats mission durations cleanly as HH:00:00', () => {
@@ -62,26 +62,20 @@ test('parseStoredState restores valid state and falls back safely on bad data', 
     validIds,
     defaultId,
   );
-  assert.deepEqual(valid, {
-    activeMissionId: 'campus-study-12h',
-    activeTab: 'crisis',
-  });
+  assert.equal(valid.activeMissionId, 'campus-study-12h');
+  assert.equal(valid.activeTab, 'crisis');
 
   const badTabAndId = parseStoredState(
     JSON.stringify({ activeMissionId: 'nonexistent', activeTab: 'unknown' }),
     validIds,
     defaultId,
   );
-  assert.deepEqual(badTabAndId, {
-    activeMissionId: defaultId,
-    activeTab: 'scope',
-  });
+  assert.equal(badTabAndId.activeMissionId, defaultId);
+  assert.equal(badTabAndId.activeTab, 'scope');
 
   const malformed = parseStoredState('{bad json', validIds, defaultId);
-  assert.deepEqual(malformed, {
-    activeMissionId: defaultId,
-    activeTab: 'scope',
-  });
+  assert.equal(malformed.activeMissionId, defaultId);
+  assert.equal(malformed.activeTab, 'scope');
 });
 
 test('getMissionById returns matching mission or defaults to first mission', () => {

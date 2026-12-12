@@ -1,15 +1,165 @@
-import { AlertTriangle, Ban, CheckCircle2, Circle, Sparkles } from 'lucide-react';
-import type { DemoMission, ScopeItem, ShipReadiness } from '../types/mission';
+import { Ban, CheckCircle2, Sparkles } from 'lucide-react';
+import { useState } from 'react';
+import type { ComponentType, DragEvent } from 'react';
+import type { DemoMission, ScopeBucket, ScopeItem, ShipReadiness } from '../types/mission';
+import { AddScopeItemForm } from './AddScopeItemForm';
+import { ScopeCard } from './ScopeCard';
 
 interface ScopeTriageViewProps {
   mission: DemoMission;
   readiness: ShipReadiness;
+  pendingTrapPromptId: string | null;
+  onToggleDone: (itemId: string) => void;
+  onMoveItem: (itemId: string, targetBucket: ScopeBucket) => void;
+  onUpdateItem: (
+    itemId: string,
+    updates: { title: string; description?: string; trapReason?: string },
+  ) => void;
+  onAddItem: (input: {
+    bucket: ScopeBucket;
+    title: string;
+    description?: string;
+    ownerName?: string;
+    estimatedHours?: string;
+    trapReason?: string;
+  }) => void;
+  onDeleteItem: (itemId: string) => void;
+  onDismissTrapPrompt: () => void;
 }
 
-export function ScopeTriageView({ mission, readiness }: ScopeTriageViewProps) {
-  const lockedItems = mission.scopeItems.filter((item) => item.bucket === 'locked');
-  const stretchItems = mission.scopeItems.filter((item) => item.bucket === 'stretch');
-  const killItems = mission.scopeItems.filter((item) => item.bucket === 'kill');
+interface ColumnConfig {
+  bucket: ScopeBucket;
+  title: string;
+  subtitle: string;
+  icon: ComponentType<{ className?: string }>;
+  iconClass: string;
+  titleClass: string;
+  badgeClass: string;
+  borderClass: string;
+  headerBorderClass: string;
+  dropRingClass: string;
+  dropBannerClass: string;
+  emptyText: string;
+}
+
+const COLUMNS: ColumnConfig[] = [
+  {
+    bucket: 'locked',
+    title: 'Locked MVP (Must-Ship)',
+    subtitle: 'Required to pass judging',
+    icon: CheckCircle2,
+    iconClass: 'text-emerald-400',
+    titleClass: 'text-emerald-300',
+    badgeClass: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
+    borderClass: 'border-slate-800/90',
+    headerBorderClass: 'border-slate-800/90',
+    dropRingClass: 'ring-2 ring-emerald-500/75 border-emerald-500/60 bg-emerald-950/15',
+    dropBannerClass: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200',
+    emptyText: 'No Locked MVP items yet — add a must-ship feature or drag one here.',
+  },
+  {
+    bucket: 'stretch',
+    title: 'Stretch (Only if Early)',
+    subtitle: 'Touch only after MVP works',
+    icon: Sparkles,
+    iconClass: 'text-amber-400',
+    titleClass: 'text-amber-300',
+    badgeClass: 'border-amber-500/35 bg-amber-500/10 text-amber-300',
+    borderClass: 'border-slate-800/90',
+    headerBorderClass: 'border-slate-800/90',
+    dropRingClass: 'ring-2 ring-amber-500/75 border-amber-500/60 bg-amber-950/15',
+    dropBannerClass: 'border-amber-500/40 bg-amber-500/10 text-amber-200',
+    emptyText: 'No Stretch items queued — park nice-to-have ideas here.',
+  },
+  {
+    bucket: 'kill',
+    title: 'Kill-List (Cut Immediately)',
+    subtitle: 'Time traps eliminated upfront',
+    icon: Ban,
+    iconClass: 'text-red-400',
+    titleClass: 'text-red-300',
+    badgeClass: 'border-red-500/35 bg-red-500/10 text-red-300',
+    borderClass: 'border-red-900/50',
+    headerBorderClass: 'border-red-900/40',
+    dropRingClass: 'ring-2 ring-red-500/75 border-red-500/60 bg-red-950/20',
+    dropBannerClass: 'border-red-500/40 bg-red-500/10 text-red-200',
+    emptyText: 'No features cut yet — drop risky time traps here to protect the clock.',
+  },
+];
+
+export function ScopeTriageView({
+  mission,
+  readiness,
+  pendingTrapPromptId,
+  onToggleDone,
+  onMoveItem,
+  onUpdateItem,
+  onAddItem,
+  onDeleteItem,
+  onDismissTrapPrompt,
+}: ScopeTriageViewProps) {
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOverBucket, setDragOverBucket] = useState<ScopeBucket | null>(null);
+
+  const itemsByBucket: Record<ScopeBucket, ScopeItem[]> = {
+    locked: mission.scopeItems.filter((item) => item.bucket === 'locked'),
+    stretch: mission.scopeItems.filter((item) => item.bucket === 'stretch'),
+    kill: mission.scopeItems.filter((item) => item.bucket === 'kill'),
+  };
+
+  const draggingItem = draggingId
+    ? mission.scopeItems.find((item) => item.id === draggingId) ?? null
+    : null;
+
+  const handleDragStart = (e: DragEvent<HTMLLIElement>, itemId: string) => {
+    setDraggingId(itemId);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', itemId);
+  };
+
+  const handleDragEnd = () => {
+    setDraggingId(null);
+    setDragOverBucket(null);
+  };
+
+  const handleColumnDragOver = (e: DragEvent<HTMLDivElement>, bucket: ScopeBucket) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverBucket !== bucket) {
+      setDragOverBucket(bucket);
+    }
+  };
+
+  const handleColumnDragLeave = (e: DragEvent<HTMLDivElement>, bucket: ScopeBucket) => {
+    const related = e.relatedTarget as Node | null;
+    if (related && e.currentTarget.contains(related)) {
+      return;
+    }
+    if (dragOverBucket === bucket) {
+      setDragOverBucket(null);
+    }
+  };
+
+  const handleColumnDrop = (e: DragEvent<HTMLDivElement>, targetBucket: ScopeBucket) => {
+    e.preventDefault();
+    const droppedId = draggingId || e.dataTransfer.getData('text/plain');
+    setDraggingId(null);
+    setDragOverBucket(null);
+    if (droppedId) {
+      onMoveItem(droppedId, targetBucket);
+    }
+  };
+
+  const getColumnBadgeText = (bucket: ScopeBucket): string => {
+    const count = itemsByBucket[bucket].length;
+    if (bucket === 'locked') {
+      return `${readiness.doneCount}/${count} DONE`;
+    }
+    if (bucket === 'stretch') {
+      return `${count} ${count === 1 ? 'ITEM' : 'ITEMS'}`;
+    }
+    return `${count} CUT`;
+  };
 
   return (
     <section
@@ -22,7 +172,8 @@ export function ScopeTriageView({ mission, readiness }: ScopeTriageViewProps) {
       <div className="flex flex-col justify-between gap-4 border-b border-slate-800/80 pb-5 lg:flex-row lg:items-end">
         <div className="max-w-3xl space-y-1.5">
           <p className="text-xs font-medium text-slate-400">
-            {mission.eventFormat} · {mission.roster.length}-Person Roster · Scope Triage Board
+            {mission.eventFormat} · {mission.roster.length}-Person Roster · Drag cards or use
+            quick-move controls
           </p>
           <h1 className="text-xl font-semibold tracking-tight text-slate-50 sm:text-2xl [text-wrap:balance]">
             {mission.title}
@@ -43,7 +194,7 @@ export function ScopeTriageView({ mission, readiness }: ScopeTriageViewProps) {
           <div>
             <span className="text-slate-400">Stretch </span>
             <span className="font-mono font-semibold text-amber-400 tabular-nums">
-              {stretchItems.length} gated
+              {itemsByBucket.stretch.length} gated
             </span>
           </div>
           <span className="hidden text-slate-700 sm:inline" aria-hidden="true">
@@ -52,188 +203,94 @@ export function ScopeTriageView({ mission, readiness }: ScopeTriageViewProps) {
           <div>
             <span className="text-slate-400">Kill-List </span>
             <span className="font-mono font-semibold text-red-400 tabular-nums">
-              {killItems.length} cut
+              {itemsByBucket.kill.length} cut
             </span>
           </div>
         </div>
       </div>
 
-      {/* 3-Column Scope Triage Board */}
+      {/* 3-Column Interactive Scope Triage Board */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:items-start">
-        {/* Column 1: Locked MVP */}
-        <div
-          data-testid="column-locked"
-          className="rounded-lg border border-slate-800/90 bg-[#0D1320]"
-        >
-          <div className="flex items-center justify-between gap-3 border-b border-slate-800/90 px-4 py-3.5">
-            <div className="flex items-center gap-2.5">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
-              <div>
-                <h2 className="text-sm font-semibold text-emerald-300">
-                  Locked MVP (Must-Ship)
-                </h2>
-                <p className="text-xs text-slate-400">Required to pass judging</p>
+        {COLUMNS.map((col) => {
+          const Icon = col.icon;
+          const items = itemsByBucket[col.bucket];
+          const isDropTarget =
+            dragOverBucket === col.bucket &&
+            draggingItem !== null &&
+            draggingItem.bucket !== col.bucket;
+
+          return (
+            <div
+              key={col.bucket}
+              data-testid={`column-${col.bucket}`}
+              onDragOver={(e) => handleColumnDragOver(e, col.bucket)}
+              onDragLeave={(e) => handleColumnDragLeave(e, col.bucket)}
+              onDrop={(e) => handleColumnDrop(e, col.bucket)}
+              className={`rounded-lg border bg-[#0D1320] transition-all ${
+                isDropTarget ? col.dropRingClass : col.borderClass
+              }`}
+            >
+              {/* Column Header with Live Monospaced Count Badge */}
+              <div
+                className={`flex items-center justify-between gap-3 border-b px-4 py-3.5 ${col.headerBorderClass}`}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Icon className={`h-4 w-4 shrink-0 ${col.iconClass}`} aria-hidden="true" />
+                  <div className="min-w-0">
+                    <h2 className={`truncate text-sm font-semibold ${col.titleClass}`}>
+                      {col.title}
+                    </h2>
+                    <p className="text-xs text-slate-400">{col.subtitle}</p>
+                  </div>
+                </div>
+                <span
+                  data-testid={`badge-${col.bucket}`}
+                  className={`shrink-0 rounded border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums whitespace-nowrap ${col.badgeClass}`}
+                >
+                  {getColumnBadgeText(col.bucket)}
+                </span>
               </div>
+
+              {/* Active Drop Zone Indicator */}
+              {isDropTarget && (
+                <div
+                  className={`mx-4 mt-3 rounded border border-dashed px-3 py-2 text-center text-xs font-medium ${col.dropBannerClass}`}
+                >
+                  Drop to move into {col.title.split(' (')[0]}
+                </div>
+              )}
+
+              {/* Cards List or Empty State */}
+              <ul className="space-y-3 p-4">
+                {items.length === 0 ? (
+                  <li className="rounded-md border border-dashed border-slate-800 bg-[#0F1522]/40 px-4 py-6 text-center text-xs leading-relaxed text-slate-500">
+                    {col.emptyText}
+                  </li>
+                ) : (
+                  items.map((item) => (
+                    <ScopeCard
+                      key={item.id}
+                      item={item}
+                      isDragging={draggingId === item.id}
+                      needsTrapPrompt={pendingTrapPromptId === item.id}
+                      onToggleDone={onToggleDone}
+                      onMove={onMoveItem}
+                      onUpdate={onUpdateItem}
+                      onDelete={onDeleteItem}
+                      onDismissTrapPrompt={onDismissTrapPrompt}
+                      onDragStart={handleDragStart}
+                      onDragEnd={handleDragEnd}
+                    />
+                  ))
+                )}
+              </ul>
+
+              {/* Inline Add Item Composer */}
+              <AddScopeItemForm bucket={col.bucket} onAdd={onAddItem} />
             </div>
-            <span className="font-mono text-xs font-semibold text-emerald-400 tabular-nums whitespace-nowrap">
-              {readiness.doneCount}/{lockedItems.length}
-            </span>
-          </div>
-
-          <ul className="space-y-3 p-4">
-            {lockedItems.map((item) => (
-              <LockedCard key={item.id} item={item} />
-            ))}
-          </ul>
-        </div>
-
-        {/* Column 2: Stretch */}
-        <div
-          data-testid="column-stretch"
-          className="rounded-lg border border-slate-800/90 bg-[#0D1320]"
-        >
-          <div className="flex items-center justify-between gap-3 border-b border-slate-800/90 px-4 py-3.5">
-            <div className="flex items-center gap-2.5">
-              <Sparkles className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
-              <div>
-                <h2 className="text-sm font-semibold text-amber-300">
-                  Stretch (Only if Early)
-                </h2>
-                <p className="text-xs text-slate-400">Touch only after MVP works</p>
-              </div>
-            </div>
-            <span className="font-mono text-xs font-semibold text-amber-400 tabular-nums whitespace-nowrap">
-              {stretchItems.length} items
-            </span>
-          </div>
-
-          <ul className="space-y-3 p-4">
-            {stretchItems.map((item) => (
-              <StretchCard key={item.id} item={item} />
-            ))}
-          </ul>
-        </div>
-
-        {/* Column 3: Kill-List */}
-        <div
-          data-testid="column-kill"
-          className="rounded-lg border border-red-900/50 bg-[#0D1320]"
-        >
-          <div className="flex items-center justify-between gap-3 border-b border-red-900/40 px-4 py-3.5">
-            <div className="flex items-center gap-2.5">
-              <Ban className="h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
-              <div>
-                <h2 className="text-sm font-semibold text-red-300">
-                  Kill-List (Cut Immediately)
-                </h2>
-                <p className="text-xs text-slate-400">Time traps eliminated upfront</p>
-              </div>
-            </div>
-            <span className="font-mono text-xs font-semibold text-red-400 tabular-nums whitespace-nowrap">
-              {killItems.length} cut
-            </span>
-          </div>
-
-          <ul className="space-y-3 p-4">
-            {killItems.map((item) => (
-              <KillCard key={item.id} item={item} />
-            ))}
-          </ul>
-        </div>
+          );
+        })}
       </div>
     </section>
-  );
-}
-
-function LockedCard({ item }: { item: ScopeItem }) {
-  const isDone = Boolean(item.done);
-
-  return (
-    <li
-      className={`rounded-md border p-3.5 transition-colors ${
-        isDone
-          ? 'border-emerald-500/30 bg-[#101A24]'
-          : 'border-slate-800 bg-[#121927]'
-      }`}
-    >
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span
-          className={`inline-flex items-center gap-1.5 font-medium ${
-            isDone ? 'text-emerald-400' : 'text-slate-400'
-          }`}
-        >
-          {isDone ? (
-            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          ) : (
-            <Circle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          )}
-          <span>{isDone ? 'Complete' : 'In Progress'}</span>
-        </span>
-        <span className="font-mono text-slate-400 tabular-nums">{item.estimatedHours}</span>
-      </div>
-
-      <h3
-        className={`mt-2 text-sm font-semibold leading-snug ${
-          isDone ? 'text-slate-200' : 'text-slate-50'
-        }`}
-      >
-        {item.title}
-      </h3>
-      <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{item.description}</p>
-
-      <div className="mt-3 border-t border-slate-800/80 pt-2.5 text-xs text-slate-400">
-        Owner: <span className="font-medium text-slate-200">{item.ownerName}</span>
-      </div>
-    </li>
-  );
-}
-
-function StretchCard({ item }: { item: ScopeItem }) {
-  return (
-    <li className="rounded-md border border-slate-800 bg-[#121927] p-3.5">
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="font-medium text-amber-400">Gated Stretch</span>
-        <span className="font-mono text-slate-400 tabular-nums">{item.estimatedHours}</span>
-      </div>
-
-      <h3 className="mt-2 text-sm font-semibold leading-snug text-slate-100">{item.title}</h3>
-      <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{item.description}</p>
-
-      {item.stretchGate && (
-        <p className="mt-3 rounded border border-amber-500/20 bg-amber-500/5 px-2.5 py-2 text-xs leading-relaxed text-amber-200/90">
-          {item.stretchGate}
-        </p>
-      )}
-
-      <div className="mt-3 border-t border-slate-800/80 pt-2.5 text-xs text-slate-400">
-        Owner: <span className="font-medium text-slate-200">{item.ownerName}</span>
-      </div>
-    </li>
-  );
-}
-
-function KillCard({ item }: { item: ScopeItem }) {
-  return (
-    <li className="rounded-md border border-red-900/50 bg-[#141722] p-3.5">
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="font-medium text-red-400">Cut from Scope</span>
-        <span className="font-mono text-red-300/90 tabular-nums">{item.estimatedHours}</span>
-      </div>
-
-      <h3 className="mt-2 text-sm font-semibold leading-snug text-slate-200 line-through decoration-red-500/60">
-        {item.title}
-      </h3>
-      <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{item.description}</p>
-
-      {item.trapReason && (
-        <div className="mt-3 rounded border border-red-500/30 bg-red-950/35 p-2.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-red-300">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-400" aria-hidden="true" />
-            <span>Trap Warning</span>
-          </div>
-          <p className="mt-1 text-xs leading-relaxed text-red-100/90">{item.trapReason}</p>
-        </div>
-      )}
-    </li>
   );
 }

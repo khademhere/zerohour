@@ -142,7 +142,7 @@ export function MissionSetupView({
                 ? 'text-emerald-400'
                 : stats.level === 'caution'
                   ? 'text-amber-400'
-                  : 'text-red-400';
+                  : 'text-slate-300';
 
             return (
               <div

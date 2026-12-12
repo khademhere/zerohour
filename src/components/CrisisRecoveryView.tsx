@@ -23,14 +23,14 @@ export function CrisisRecoveryView({
       ? 'text-emerald-400'
       : readiness.level === 'caution'
         ? 'text-amber-400'
-        : 'text-red-400';
+        : 'text-slate-300';
 
   const barTone =
     readiness.level === 'healthy'
       ? 'bg-emerald-500'
       : readiness.level === 'caution'
         ? 'bg-amber-500'
-        : 'bg-red-500';
+        : 'bg-slate-400';
 
   return (
     <section

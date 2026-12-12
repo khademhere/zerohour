@@ -26,14 +26,14 @@ export function TopStatusBar({
       ? 'bg-emerald-500'
       : readiness.level === 'caution'
         ? 'bg-amber-500'
-        : 'bg-red-500';
+        : 'bg-slate-400';
 
   const readinessTextColor =
     readiness.level === 'healthy'
       ? 'text-emerald-400'
       : readiness.level === 'caution'
         ? 'text-amber-400'
-        : 'text-red-400';
+        : 'text-slate-300';
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0B101B]/95 backdrop-blur-md">
