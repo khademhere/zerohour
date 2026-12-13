@@ -21,6 +21,7 @@ export function loadStage1State(missions: DemoMission[]): PersistedStage1State {
       return {
         activeMissionId: defaultId,
         activeTab: 'scope',
+        customMissions: [],
         scopeByMission: defaultScopeMap,
         phasesByMission: defaultPhasesMap,
         timersByMission: defaultTimersMap,
@@ -39,6 +40,7 @@ export function loadStage1State(missions: DemoMission[]): PersistedStage1State {
     return {
       activeMissionId: defaultId,
       activeTab: 'scope',
+      customMissions: [],
       scopeByMission: defaultScopeMap,
       phasesByMission: defaultPhasesMap,
       timersByMission: defaultTimersMap,

@@ -151,6 +151,51 @@ function isValidTimerState(value: unknown): value is MissionTimerState {
   );
 }
 
+function isValidTeammate(value: unknown): value is DemoMission['roster'][number] {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  const member = value as Record<string, unknown>;
+  return (
+    typeof member.id === 'string' &&
+    member.id.length > 0 &&
+    typeof member.name === 'string' &&
+    member.name.trim().length > 0 &&
+    typeof member.initials === 'string' &&
+    typeof member.roleFocus === 'string' &&
+    Array.isArray(member.skills) &&
+    member.skills.every((s) => typeof s === 'string')
+  );
+}
+
+function isValidCustomMission(value: unknown): value is DemoMission {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  const m = value as Record<string, unknown>;
+  return (
+    typeof m.id === 'string' &&
+    m.id.length > 0 &&
+    typeof m.shortLabel === 'string' &&
+    typeof m.title === 'string' &&
+    m.title.trim().length > 0 &&
+    typeof m.tagline === 'string' &&
+    typeof m.durationHours === 'number' &&
+    Number.isFinite(m.durationHours) &&
+    m.durationHours > 0 &&
+    typeof m.eventFormat === 'string' &&
+    typeof m.problemSummary === 'string' &&
+    typeof m.demoGoal === 'string' &&
+    Array.isArray(m.roster) &&
+    m.roster.length > 0 &&
+    m.roster.every(isValidTeammate) &&
+    Array.isArray(m.scopeItems) &&
+    m.scopeItems.every(isValidScopeItem) &&
+    Array.isArray(m.phases) &&
+    m.phases.every(isValidTimelinePhase)
+  );
+}
+
 export function buildDefaultScopeMap(missions: DemoMission[]): Record<string, ScopeItem[]> {
   const map: Record<string, ScopeItem[]> = {};
   for (const mission of missions) {
@@ -185,7 +230,7 @@ export function buildDefaultTimersMap(
 
 export function parseStoredState(
   rawJson: string | null,
-  validMissionIds: string[],
+  validDemoMissionIds: string[],
   defaultMissionId: string,
   defaultScopeByMission: Record<string, ScopeItem[]> = {},
   defaultPhasesByMission: Record<string, TimelinePhase[]> = {},
@@ -194,6 +239,7 @@ export function parseStoredState(
   const fallback: PersistedStage1State = {
     activeMissionId: defaultMissionId,
     activeTab: 'scope',
+    customMissions: [],
     scopeByMission: { ...defaultScopeByMission },
     phasesByMission: { ...defaultPhasesByMission },
     timersByMission: { ...defaultTimersByMission },
@@ -210,9 +256,29 @@ export function parseStoredState(
     }
 
     const record = parsed as Record<string, unknown>;
+
+    const customMissions: DemoMission[] = [];
+    if (Array.isArray(record.customMissions)) {
+      const seenIds = new Set<string>(validDemoMissionIds);
+      for (const candidate of record.customMissions) {
+        if (isValidCustomMission(candidate) && !seenIds.has(candidate.id)) {
+          seenIds.add(candidate.id);
+          customMissions.push({
+            ...candidate,
+            isCustom: true,
+          });
+        }
+      }
+    }
+
+    const allValidIds = [
+      ...validDemoMissionIds,
+      ...customMissions.map((m) => m.id),
+    ];
+
     const missionId =
       typeof record.activeMissionId === 'string' &&
-      validMissionIds.includes(record.activeMissionId)
+      allValidIds.includes(record.activeMissionId)
         ? record.activeMissionId
         : defaultMissionId;
 
@@ -220,10 +286,13 @@ export function parseStoredState(
       ? record.activeTab
       : 'scope';
 
-    const scopeByMission: Record<string, ScopeItem[]> = { ...defaultScopeByMission };
+    const scopeByMission: Record<string, ScopeItem[]> = {
+      ...defaultScopeByMission,
+      ...buildDefaultScopeMap(customMissions),
+    };
     if (record.scopeByMission && typeof record.scopeByMission === 'object') {
       const storedMap = record.scopeByMission as Record<string, unknown>;
-      for (const id of validMissionIds) {
+      for (const id of allValidIds) {
         const candidate = storedMap[id];
         if (Array.isArray(candidate) && candidate.every(isValidScopeItem)) {
           scopeByMission[id] = candidate.map((item) => ({
@@ -234,10 +303,13 @@ export function parseStoredState(
       }
     }
 
-    const phasesByMission: Record<string, TimelinePhase[]> = { ...defaultPhasesByMission };
+    const phasesByMission: Record<string, TimelinePhase[]> = {
+      ...defaultPhasesByMission,
+      ...buildDefaultPhasesMap(customMissions),
+    };
     if (record.phasesByMission && typeof record.phasesByMission === 'object') {
       const storedPhases = record.phasesByMission as Record<string, unknown>;
-      for (const id of validMissionIds) {
+      for (const id of allValidIds) {
         const candidate = storedPhases[id];
         if (Array.isArray(candidate) && candidate.every(isValidTimelinePhase)) {
           phasesByMission[id] = candidate.map((phase) => ({
@@ -251,10 +323,13 @@ export function parseStoredState(
       }
     }
 
-    const timersByMission: Record<string, MissionTimerState> = { ...defaultTimersByMission };
+    const timersByMission: Record<string, MissionTimerState> = {
+      ...defaultTimersByMission,
+      ...buildDefaultTimersMap(customMissions),
+    };
     if (record.timersByMission && typeof record.timersByMission === 'object') {
       const storedTimers = record.timersByMission as Record<string, unknown>;
-      for (const id of validMissionIds) {
+      for (const id of allValidIds) {
         const candidate = storedTimers[id];
         if (isValidTimerState(candidate)) {
           timersByMission[id] = {
@@ -269,6 +344,7 @@ export function parseStoredState(
     return {
       activeMissionId: missionId,
       activeTab,
+      customMissions,
       scopeByMission,
       phasesByMission,
       timersByMission,

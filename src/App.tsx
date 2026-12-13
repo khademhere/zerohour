@@ -50,14 +50,29 @@ export default function App() {
     saveStage1State(state);
   }, [state]);
 
+  const allBaseMissions = useMemo<DemoMission[]>(
+    () => [...state.customMissions, ...DEMO_MISSIONS],
+    [state.customMissions],
+  );
+
   const resolvedMissions = useMemo<DemoMission[]>(
     () =>
-      DEMO_MISSIONS.map((mission) => ({
+      allBaseMissions.map((mission) => ({
         ...mission,
         scopeItems: state.scopeByMission[mission.id] ?? mission.scopeItems,
         phases: state.phasesByMission[mission.id] ?? mission.phases,
       })),
-    [state.scopeByMission, state.phasesByMission],
+    [allBaseMissions, state.scopeByMission, state.phasesByMission],
+  );
+
+  const resolvedDemoMissions = useMemo<DemoMission[]>(
+    () => resolvedMissions.filter((m) => !m.isCustom),
+    [resolvedMissions],
+  );
+
+  const resolvedCustomMissions = useMemo<DemoMission[]>(
+    () => resolvedMissions.filter((m) => Boolean(m.isCustom)),
+    [resolvedMissions],
   );
 
   const activeMission = useMemo(
@@ -115,7 +130,8 @@ export default function App() {
   const updateActiveScope = (updater: (current: ScopeItem[]) => ScopeItem[]) => {
     setState((prev) => {
       const missionId = prev.activeMissionId;
-      const baseMission = getMissionById(DEMO_MISSIONS, missionId);
+      const baseList = [...prev.customMissions, ...DEMO_MISSIONS];
+      const baseMission = getMissionById(baseList, missionId);
       const currentItems = prev.scopeByMission[missionId] ?? baseMission.scopeItems;
       const nextItems = updater(currentItems);
 
@@ -132,7 +148,8 @@ export default function App() {
   const updateActivePhases = (updater: (current: TimelinePhase[]) => TimelinePhase[]) => {
     setState((prev) => {
       const missionId = prev.activeMissionId;
-      const baseMission = getMissionById(DEMO_MISSIONS, missionId);
+      const baseList = [...prev.customMissions, ...DEMO_MISSIONS];
+      const baseMission = getMissionById(baseList, missionId);
       const currentPhases = prev.phasesByMission[missionId] ?? baseMission.phases;
       const nextPhases = updater(currentPhases);
 
@@ -153,7 +170,8 @@ export default function App() {
     setNowMs(stamp);
     setState((prev) => {
       const missionId = prev.activeMissionId;
-      const baseMission = getMissionById(DEMO_MISSIONS, missionId);
+      const baseList = [...prev.customMissions, ...DEMO_MISSIONS];
+      const baseMission = getMissionById(baseList, missionId);
       const currentTimer =
         prev.timersByMission[missionId] ??
         createDefaultTimerState(baseMission.durationHours, stamp);
@@ -172,6 +190,37 @@ export default function App() {
     setPendingTrapPromptId(null);
     setNowMs(Date.now());
     setState((prev) => ({ ...prev, activeMissionId: missionId }));
+  };
+
+  const handleCustomMissionCreated = (newMission: DemoMission) => {
+    const stamp = Date.now();
+    setPendingTrapPromptId(null);
+    setNowMs(stamp);
+    setState((prev) => {
+      const nextCustomMissions = [
+        newMission,
+        ...prev.customMissions.filter((m) => m.id !== newMission.id),
+      ].slice(0, 10);
+
+      return {
+        ...prev,
+        activeMissionId: newMission.id,
+        activeTab: 'scope',
+        customMissions: nextCustomMissions,
+        scopeByMission: {
+          ...prev.scopeByMission,
+          [newMission.id]: newMission.scopeItems,
+        },
+        phasesByMission: {
+          ...prev.phasesByMission,
+          [newMission.id]: newMission.phases,
+        },
+        timersByMission: {
+          ...prev.timersByMission,
+          [newMission.id]: createDefaultTimerState(newMission.durationHours, stamp),
+        },
+      };
+    });
   };
 
   const handleSelectTab = (tab: WorkspaceTab) => {
@@ -312,10 +361,12 @@ export default function App() {
         )}
         {state.activeTab === 'setup' && (
           <MissionSetupView
-            missions={resolvedMissions}
+            demoMissions={resolvedDemoMissions}
+            customMissions={resolvedCustomMissions}
             activeMission={activeMission}
             onSelectMission={handleSelectMission}
             onOpenScopeTriage={() => handleSelectTab('scope')}
+            onCustomMissionCreated={handleCustomMissionCreated}
           />
         )}
         {state.activeTab === 'crisis' && (

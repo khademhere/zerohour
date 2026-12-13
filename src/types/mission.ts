@@ -62,6 +62,8 @@ export interface DemoMission {
   roster: Teammate[];
   scopeItems: ScopeItem[];
   phases: TimelinePhase[];
+  isCustom?: boolean;
+  createdAt?: string;
 }
 
 export interface ShipReadiness {
@@ -75,6 +77,7 @@ export interface ShipReadiness {
 export interface PersistedStage1State {
   activeMissionId: string;
   activeTab: WorkspaceTab;
+  customMissions: DemoMission[];
   scopeByMission: Record<string, ScopeItem[]>;
   phasesByMission: Record<string, TimelinePhase[]>;
   timersByMission: Record<string, MissionTimerState>;

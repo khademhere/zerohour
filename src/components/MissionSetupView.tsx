@@ -1,18 +1,19 @@
 import {
   AlertCircle,
   Clock,
+  Cpu,
   FileText,
+  Loader2,
   Rocket,
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type {
   DemoMission,
   MissionSetupDraft,
   MissionSetupValidationErrors,
-  ValidatedMissionBrief,
 } from '../types/mission';
 import {
   DURATION_PRESETS,
@@ -35,16 +36,22 @@ import {
   loadMissionSetupDraft,
   saveMissionSetupDraft,
 } from '../utils/missionSetupStorage';
+import {
+  WarRoomGenerationError,
+  generateCustomWarRoomPlan,
+} from '../utils/warRoomApi';
+import { GenerationStatusPanel } from './GenerationStatusPanel';
 import { PreloadedDemosStrip } from './PreloadedDemosStrip';
 import { TeamRosterBuilder } from './TeamRosterBuilder';
 import { TeamSkillBalanceCard } from './TeamSkillBalanceCard';
-import { ValidatedBriefCard } from './ValidatedBriefCard';
 
 interface MissionSetupViewProps {
-  missions: DemoMission[];
+  demoMissions: DemoMission[];
+  customMissions: DemoMission[];
   activeMission: DemoMission;
   onSelectMission: (missionId: string) => void;
   onOpenScopeTriage: () => void;
+  onCustomMissionCreated: (mission: DemoMission) => void;
 }
 
 const EMPTY_ERRORS: MissionSetupValidationErrors = {
@@ -52,17 +59,23 @@ const EMPTY_ERRORS: MissionSetupValidationErrors = {
 };
 
 export function MissionSetupView({
-  missions,
+  demoMissions,
+  customMissions,
   activeMission,
   onSelectMission,
   onOpenScopeTriage,
+  onCustomMissionCreated,
 }: MissionSetupViewProps) {
   const [draft, setDraft] = useState<MissionSetupDraft>(() =>
     loadMissionSetupDraft(),
   );
   const [errors, setErrors] = useState<MissionSetupValidationErrors>(EMPTY_ERRORS);
-  const [validatedBrief, setValidatedBrief] =
-    useState<ValidatedMissionBrief | null>(null);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [generationError, setGenerationError] = useState<{
+    message: string;
+    code?: string;
+  } | null>(null);
+  const inFlightRef = useRef(false);
 
   useEffect(() => {
     saveMissionSetupDraft(draft);
@@ -76,31 +89,76 @@ export function MissionSetupView({
     updater: (prev: MissionSetupDraft) => MissionSetupDraft,
   ) => {
     setDraft(updater);
-    setValidatedBrief(null);
+    if (generationError) {
+      setGenerationError(null);
+    }
   };
 
   const handleLoadExample = () => {
+    if (isGenerating) return;
     setDraft(createExampleMissionDraft());
     setErrors(EMPTY_ERRORS);
-    setValidatedBrief(null);
+    setGenerationError(null);
   };
 
   const handleClearForm = () => {
+    if (isGenerating) return;
     setDraft(createDefaultMissionDraft());
     setErrors(EMPTY_ERRORS);
-    setValidatedBrief(null);
+    setGenerationError(null);
+  };
+
+  const runGeneration = async () => {
+    if (inFlightRef.current) return;
+
+    const result = validateMissionDraft(draft);
+    if (!result.isValid || !result.brief) {
+      setErrors(result.errors);
+      setGenerationError(null);
+      return;
+    }
+
+    setErrors(EMPTY_ERRORS);
+    setGenerationError(null);
+    inFlightRef.current = true;
+    setIsGenerating(true);
+
+    try {
+      const mission = await generateCustomWarRoomPlan({
+        projectTitle: draft.projectTitle.trim(),
+        durationHours: result.brief.durationHours,
+        concept: result.brief.concept,
+        roster: result.brief.roster,
+      });
+
+      onCustomMissionCreated(mission);
+    } catch (err) {
+      if (err instanceof WarRoomGenerationError) {
+        setGenerationError({ message: err.message, code: err.code });
+      } else {
+        setGenerationError({
+          message:
+            'Could not complete war-room generation right now. Retry or load an instant demo instead.',
+          code: 'UNKNOWN_ERROR',
+        });
+      }
+    } finally {
+      inFlightRef.current = false;
+      setIsGenerating(false);
+    }
   };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const result = validateMissionDraft(draft);
-    if (!result.isValid || !result.brief) {
-      setErrors(result.errors);
-      setValidatedBrief(null);
-      return;
+    void runGeneration();
+  };
+
+  const handleLoadInstantDemoFallback = () => {
+    const fallbackDemo = demoMissions[0];
+    if (fallbackDemo) {
+      onSelectMission(fallbackDemo.id);
+      onOpenScopeTriage();
     }
-    setErrors(EMPTY_ERRORS);
-    setValidatedBrief(result.brief);
   };
 
   return (
@@ -113,7 +171,7 @@ export function MissionSetupView({
       {/* Page Header */}
       <div className="border-b border-slate-800/80 pb-4">
         <p className="text-xs font-medium text-slate-400">
-          Mission Control Intake · Client-Side Draft Persistence · Zero API Calls
+          Mission Control Intake · Preloaded Demos (Zero API) or Single-Call Gemini Flash Engine
         </p>
         <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-50 sm:text-2xl">
           Mission Setup & Team Roster
@@ -122,11 +180,58 @@ export function MissionSetupView({
 
       {/* 1. Instant Preloaded Demos Strip */}
       <PreloadedDemosStrip
-        missions={missions}
+        missions={demoMissions}
         activeMissionId={activeMission.id}
         onSelectMission={onSelectMission}
         onOpenScopeTriage={onOpenScopeTriage}
       />
+
+      {/* Saved Custom AI Missions Quick-Switch Bar (only when user has generated custom missions) */}
+      {customMissions.length > 0 && (
+        <div
+          data-testid="saved-custom-missions"
+          className="rounded-lg border border-emerald-500/35 bg-[#0D171F] p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Cpu className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+              <h2 className="text-xs font-semibold text-emerald-200">
+                Saved Custom AI Missions ({customMissions.length})
+              </h2>
+            </div>
+            <span className="text-[11px] text-slate-400">
+              Stored locally — switch anytime with zero API calls
+            </span>
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-2">
+            {customMissions.map((custom) => {
+              const isSelected = custom.id === activeMission.id;
+              return (
+                <button
+                  key={custom.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectMission(custom.id);
+                    onOpenScopeTriage();
+                  }}
+                  aria-pressed={isSelected}
+                  className={`inline-flex h-8 items-center gap-2 rounded-md border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 ${
+                    isSelected
+                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
+                      : 'border-slate-700/80 bg-[#121B28] text-slate-200 hover:border-emerald-500/40'
+                  }`}
+                >
+                  <span className="font-mono text-[11px] text-emerald-400 tabular-nums">
+                    {custom.durationHours}h
+                  </span>
+                  <span className="truncate max-w-[220px]">{custom.title}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* 2. Custom Mission Intake Panel + Live Skill Balance Side Rail */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
@@ -155,7 +260,8 @@ export function MissionSetupView({
               <button
                 type="button"
                 onClick={handleLoadExample}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-700 bg-[#151E30] px-3 text-xs font-medium text-slate-200 transition-colors hover:border-emerald-500/45 hover:bg-[#1A263C] hover:text-emerald-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500"
+                disabled={isGenerating}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-700 bg-[#151E30] px-3 text-xs font-medium text-slate-200 transition-colors hover:border-emerald-500/45 hover:bg-[#1A263C] hover:text-emerald-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Sparkles className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
                 <span>Load Example Draft</span>
@@ -164,7 +270,8 @@ export function MissionSetupView({
               <button
                 type="button"
                 onClick={handleClearForm}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-800 bg-[#121927] px-2.5 text-xs font-medium text-slate-400 transition-colors hover:border-slate-700 hover:text-slate-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400"
+                disabled={isGenerating}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-800 bg-[#121927] px-2.5 text-xs font-medium text-slate-400 transition-colors hover:border-slate-700 hover:text-slate-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <RotateCcw className="h-3 w-3" aria-hidden="true" />
                 <span>Clear Form</span>
@@ -190,6 +297,7 @@ export function MissionSetupView({
               <input
                 id="mission-project-title"
                 type="text"
+                disabled={isGenerating}
                 value={draft.projectTitle}
                 onChange={(e) =>
                   updateDraft((prev) => ({
@@ -198,7 +306,7 @@ export function MissionSetupView({
                   }))
                 }
                 placeholder="e.g., PulseCheck Campus or FloodPin"
-                className="h-10 w-full rounded-md border border-slate-700/90 bg-[#0B101B] px-3 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500"
+                className="h-10 w-full rounded-md border border-slate-700/90 bg-[#0B101B] px-3 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:opacity-60"
               />
             </div>
 
@@ -228,6 +336,7 @@ export function MissionSetupView({
                       <button
                         key={preset}
                         type="button"
+                        disabled={isGenerating}
                         aria-pressed={isSelected}
                         onClick={() => {
                           updateDraft((prev) => ({
@@ -241,7 +350,7 @@ export function MissionSetupView({
                             }));
                           }
                         }}
-                        className={`h-10 rounded-md border px-2.5 font-mono text-xs font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 ${
+                        className={`h-10 rounded-md border px-2.5 font-mono text-xs font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:opacity-55 ${
                           isSelected
                             ? preset <= 12
                               ? 'border-amber-500/65 bg-amber-500/15 text-amber-200'
@@ -263,6 +372,7 @@ export function MissionSetupView({
                   <input
                     id="mission-duration-hours"
                     type="number"
+                    disabled={isGenerating}
                     min={MIN_DURATION_HOURS}
                     max={MAX_DURATION_HOURS}
                     step="1"
@@ -281,7 +391,7 @@ export function MissionSetupView({
                     }}
                     placeholder="Custom"
                     aria-invalid={Boolean(errors.durationHours)}
-                    className={`h-10 w-full rounded-md border bg-[#0B101B] pl-8 pr-3 font-mono text-sm text-slate-100 tabular-nums placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 ${
+                    className={`h-10 w-full rounded-md border bg-[#0B101B] pl-8 pr-3 font-mono text-sm text-slate-100 tabular-nums placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:opacity-60 ${
                       errors.durationHours
                         ? 'border-red-500/70'
                         : 'border-slate-700/90'
@@ -329,6 +439,7 @@ export function MissionSetupView({
             <textarea
               id="mission-concept"
               rows={4}
+              disabled={isGenerating}
               value={draft.concept}
               onChange={(e) => {
                 updateDraft((prev) => ({
@@ -341,7 +452,7 @@ export function MissionSetupView({
               }}
               aria-invalid={Boolean(errors.concept)}
               placeholder="What problem are you solving, who is it for, and what do you realistically want judges to see working in the demo?"
-              className={`w-full rounded-md border bg-[#0B101B] p-3 text-sm leading-relaxed text-slate-100 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 ${
+              className={`w-full rounded-md border bg-[#0B101B] p-3 text-sm leading-relaxed text-slate-100 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:opacity-60 ${
                 errors.concept ? 'border-red-500/70' : 'border-slate-700/90'
               }`}
             />
@@ -363,13 +474,15 @@ export function MissionSetupView({
             roster={draft.roster}
             rosterError={errors.roster}
             teammateErrors={errors.teammateErrors}
-            onAddTeammate={() =>
+            onAddTeammate={() => {
+              if (isGenerating) return;
               updateDraft((prev) => ({
                 ...prev,
                 roster: addDraftTeammate(prev.roster),
-              }))
-            }
+              }));
+            }}
             onRemoveTeammate={(teammateId) => {
+              if (isGenerating) return;
               updateDraft((prev) => ({
                 ...prev,
                 roster: removeDraftTeammate(prev.roster, teammateId),
@@ -381,6 +494,7 @@ export function MissionSetupView({
               });
             }}
             onUpdateName={(teammateId, name) => {
+              if (isGenerating) return;
               updateDraft((prev) => ({
                 ...prev,
                 roster: updateDraftTeammateName(prev.roster, teammateId, name),
@@ -396,6 +510,7 @@ export function MissionSetupView({
               });
             }}
             onToggleSkill={(teammateId, skill) => {
+              if (isGenerating) return;
               updateDraft((prev) => ({
                 ...prev,
                 roster: toggleDraftTeammateSkill(prev.roster, teammateId, skill),
@@ -411,6 +526,7 @@ export function MissionSetupView({
               });
             }}
             onAddCustomSkill={(teammateId, skill) => {
+              if (isGenerating) return;
               updateDraft((prev) => ({
                 ...prev,
                 roster: addCustomSkillToTeammate(prev.roster, teammateId, skill),
@@ -425,35 +541,66 @@ export function MissionSetupView({
                 };
               });
             }}
-            onRemoveSkill={(teammateId, skill) =>
+            onRemoveSkill={(teammateId, skill) => {
+              if (isGenerating) return;
               updateDraft((prev) => ({
                 ...prev,
                 roster: removeSkillFromTeammate(prev.roster, teammateId, skill),
-              }))
-            }
+              }));
+            }}
           />
+
+          {/* Mobile/Inline Staged Loading or Error Alert right above submit for visibility */}
+          <div className="lg:hidden">
+            <GenerationStatusPanel
+              isGenerating={isGenerating}
+              errorMessage={generationError?.message ?? null}
+              errorCode={generationError?.code ?? null}
+              onRetry={() => void runGeneration()}
+              onLoadInstantDemo={handleLoadInstantDemoFallback}
+            />
+          </div>
 
           {/* Primary Submit Action Row */}
           <div className="flex flex-col justify-between gap-3 border-t border-slate-800/80 pt-5 sm:flex-row sm:items-center">
             <p className="text-xs text-slate-400">
-              Draft auto-saved locally in this browser.
+              1 structured Gemini Flash call · Draft auto-saved locally.
             </p>
 
             <button
               type="submit"
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-emerald-500/70 bg-emerald-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+              disabled={isGenerating}
+              aria-busy={isGenerating}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-emerald-500/70 bg-emerald-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:cursor-not-allowed disabled:opacity-65"
             >
-              <Rocket className="h-4 w-4" aria-hidden="true" />
-              <span>Generate War-Room Plan</span>
+              {isGenerating ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Generating War-Room Plan...</span>
+                </>
+              ) : (
+                <>
+                  <Rocket className="h-4 w-4" aria-hidden="true" />
+                  <span>Generate War-Room Plan</span>
+                </>
+              )}
             </button>
           </div>
         </form>
 
-        {/* Right: Live Skill Balance Readout + Stage 4 Locked Preview */}
+        {/* Right: Live Skill Balance Readout + Staged Progress / Error Recovery */}
         <aside className="space-y-4 lg:sticky lg:top-[120px] lg:col-span-4">
           <TeamSkillBalanceCard assessment={skillBalance} />
 
-          {validatedBrief && <ValidatedBriefCard brief={validatedBrief} />}
+          <div className="hidden lg:block">
+            <GenerationStatusPanel
+              isGenerating={isGenerating}
+              errorMessage={generationError?.message ?? null}
+              errorCode={generationError?.code ?? null}
+              onRetry={() => void runGeneration()}
+              onLoadInstantDemo={handleLoadInstantDemoFallback}
+            />
+          </div>
         </aside>
       </div>
     </section>

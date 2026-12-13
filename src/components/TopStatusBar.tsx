@@ -45,12 +45,56 @@ export function TopStatusBar({
         ? 'text-amber-400'
         : 'text-slate-300';
 
+  const customMissions = missions.filter((m) => m.isCustom);
+  const demoMissions = missions.filter((m) => !m.isCustom);
+
+  const renderMissionOptions = () => {
+    if (customMissions.length === 0) {
+      return demoMissions.map((mission) => (
+        <option
+          key={mission.id}
+          value={mission.id}
+          className="bg-[#0F1522] text-slate-100"
+        >
+          {mission.shortLabel}
+        </option>
+      ));
+    }
+
+    return (
+      <>
+        <optgroup label="Custom AI Missions" className="bg-[#0F1522] text-emerald-300">
+          {customMissions.map((mission) => (
+            <option
+              key={mission.id}
+              value={mission.id}
+              className="bg-[#0F1522] text-slate-100"
+            >
+              {mission.shortLabel}
+            </option>
+          ))}
+        </optgroup>
+        <optgroup label="Preloaded Demos" className="bg-[#0F1522] text-slate-400">
+          {demoMissions.map((mission) => (
+            <option
+              key={mission.id}
+              value={mission.id}
+              className="bg-[#0F1522] text-slate-100"
+            >
+              {mission.shortLabel}
+            </option>
+          ))}
+        </optgroup>
+      </>
+    );
+  };
+
   return (
     <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0B101B]/95 backdrop-blur-md">
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6">
         {/* Row 1 on mobile, single unified row on desktop */}
         <div className="flex min-h-12 items-center justify-between gap-2 py-2 sm:gap-3 lg:min-h-14 lg:gap-4 lg:py-0">
-          {/* Left: Brand + Active Project Title + Preloaded Demo Badge */}
+          {/* Left: Brand + Active Project Title + Origin Badge */}
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <span
@@ -70,8 +114,15 @@ export function TopStatusBar({
               <span className="hidden truncate text-sm font-medium text-slate-200 sm:block sm:max-w-[200px] lg:max-w-[240px] xl:max-w-[360px]">
                 {activeMission.title}
               </span>
-              <span className="shrink-0 rounded border border-slate-700/80 bg-slate-800/70 px-1.5 py-0.5 text-[10px] font-medium text-slate-300 whitespace-nowrap sm:text-[11px]">
-                Preloaded Demo
+              <span
+                data-testid="mission-origin-badge"
+                className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap sm:text-[11px] ${
+                  activeMission.isCustom
+                    ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
+                    : 'border-slate-700/80 bg-slate-800/70 text-slate-300'
+                }`}
+              >
+                {activeMission.isCustom ? 'Custom AI Mission' : 'Preloaded Demo'}
               </span>
             </div>
           </div>
@@ -90,15 +141,7 @@ export function TopStatusBar({
                 onChange={(e) => onSelectMission(e.target.value)}
                 className="h-9 w-52 appearance-none rounded-md border border-slate-700/80 bg-[#121927] pl-3 pr-8 text-xs font-medium text-slate-100 transition-colors hover:border-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 xl:w-56"
               >
-                {missions.map((mission) => (
-                  <option
-                    key={mission.id}
-                    value={mission.id}
-                    className="bg-[#0F1522] text-slate-100"
-                  >
-                    {mission.shortLabel}
-                  </option>
-                ))}
+                {renderMissionOptions()}
               </select>
               <ChevronDown
                 className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
@@ -178,15 +221,7 @@ export function TopStatusBar({
               onChange={(e) => onSelectMission(e.target.value)}
               className="h-9 w-full appearance-none rounded-md border border-slate-700/80 bg-[#121927] pl-2 pr-6 text-xs font-medium text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
             >
-              {missions.map((mission) => (
-                <option
-                  key={mission.id}
-                  value={mission.id}
-                  className="bg-[#0F1522] text-slate-100"
-                >
-                  {mission.shortLabel}
-                </option>
-              ))}
+              {renderMissionOptions()}
             </select>
             <ChevronDown
               className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
