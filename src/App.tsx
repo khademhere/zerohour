@@ -315,6 +315,7 @@ export default function App() {
             missions={resolvedMissions}
             activeMission={activeMission}
             onSelectMission={handleSelectMission}
+            onOpenScopeTriage={() => handleSelectTab('scope')}
           />
         )}
         {state.activeTab === 'crisis' && (

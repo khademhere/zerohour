@@ -79,3 +79,55 @@ export interface PersistedStage1State {
   phasesByMission: Record<string, TimelinePhase[]>;
   timersByMission: Record<string, MissionTimerState>;
 }
+
+export interface MissionDraftTeammate {
+  id: string;
+  name: string;
+  skills: string[];
+}
+
+export interface MissionSetupDraft {
+  projectTitle: string;
+  durationHours: string;
+  concept: string;
+  roster: MissionDraftTeammate[];
+}
+
+export type BalanceTone = 'emerald' | 'amber' | 'neutral';
+
+export interface SkillMixSummary {
+  totalTeammates: number;
+  namedTeammates: number;
+  skilledTeammates: number;
+  codingCount: number;
+  designCount: number;
+  pitchCount: number;
+  customSkillCount: number;
+  durationHours: number | null;
+}
+
+export interface TeamBalanceAssessment {
+  tone: BalanceTone;
+  headline: string;
+  detail: string;
+  secondaryWarnings: string[];
+  mix: SkillMixSummary;
+}
+
+export interface MissionSetupValidationErrors {
+  concept?: string;
+  durationHours?: string;
+  roster?: string;
+  teammateErrors: Record<string, string>;
+}
+
+export interface ValidatedMissionBrief {
+  resolvedTitle: string;
+  isAutoSuggestedTitle: boolean;
+  durationHours: number;
+  concept: string;
+  roster: MissionDraftTeammate[];
+  balance: TeamBalanceAssessment;
+  validatedAt: string;
+}
+
