@@ -49,6 +49,7 @@ interface MissionSetupViewProps {
   demoMissions: DemoMission[];
   customMissions: DemoMission[];
   activeMission: DemoMission;
+  resetSignal?: number;
   onSelectMission: (missionId: string) => void;
   onOpenScopeTriage: () => void;
   onCustomMissionCreated: (mission: DemoMission) => void;
@@ -62,6 +63,7 @@ export function MissionSetupView({
   demoMissions,
   customMissions,
   activeMission,
+  resetSignal = 0,
   onSelectMission,
   onOpenScopeTriage,
   onCustomMissionCreated,
@@ -71,6 +73,7 @@ export function MissionSetupView({
   );
   const [errors, setErrors] = useState<MissionSetupValidationErrors>(EMPTY_ERRORS);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isConfirmingReplace, setIsConfirmingReplace] = useState(false);
   const [generationError, setGenerationError] = useState<{
     message: string;
     code?: string;
@@ -80,6 +83,21 @@ export function MissionSetupView({
   useEffect(() => {
     saveMissionSetupDraft(draft);
   }, [draft]);
+
+  useEffect(() => {
+    if (resetSignal > 0) {
+      setDraft(createDefaultMissionDraft());
+      setErrors(EMPTY_ERRORS);
+      setGenerationError(null);
+      setIsConfirmingReplace(false);
+    }
+  }, [resetSignal]);
+
+  useEffect(() => {
+    if (!activeMission.isCustom && isConfirmingReplace) {
+      setIsConfirmingReplace(false);
+    }
+  }, [activeMission.isCustom, isConfirmingReplace]);
 
   const skillBalance = useMemo(() => analyzeTeamSkillBalance(draft), [draft]);
   const parsedDuration = parseDurationHours(draft.durationHours);
@@ -150,6 +168,23 @@ export function MissionSetupView({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (inFlightRef.current) return;
+
+    const result = validateMissionDraft(draft);
+    if (!result.isValid || !result.brief) {
+      setErrors(result.errors);
+      setGenerationError(null);
+      setIsConfirmingReplace(false);
+      return;
+    }
+
+    if (activeMission.isCustom && !isConfirmingReplace) {
+      setErrors(EMPTY_ERRORS);
+      setIsConfirmingReplace(true);
+      return;
+    }
+
+    setIsConfirmingReplace(false);
     void runGeneration();
   };
 
@@ -560,6 +595,44 @@ export function MissionSetupView({
               onLoadInstantDemo={handleLoadInstantDemoFallback}
             />
           </div>
+
+          {/* Safe Confirmation Guard when an Active Custom AI Mission is Loaded */}
+          {isConfirmingReplace && activeMission.isCustom && !isGenerating && (
+            <div
+              data-testid="custom-mission-confirm-guard"
+              role="alert"
+              className="rounded-md border border-amber-500/50 bg-[#1B150E] p-4"
+            >
+              <p className="text-xs font-semibold text-amber-200">
+                Active Custom AI Mission Loaded: {activeMission.title}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                Generating a new plan will switch the active workspace to your new mission. Your
+                current custom mission stays saved in the Mission Switcher so no work is lost.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="confirm-replace-generate-button"
+                  onClick={() => {
+                    setIsConfirmingReplace(false);
+                    void runGeneration();
+                  }}
+                  className="inline-flex h-8 items-center gap-1.5 rounded border border-emerald-500/65 bg-emerald-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-emerald-500"
+                >
+                  <Rocket className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Confirm &amp; Generate (1 Flash Call)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsConfirmingReplace(false)}
+                  className="inline-flex h-8 items-center rounded border border-slate-700 bg-[#121927] px-3 text-xs font-medium text-slate-300 transition-colors hover:border-slate-500 hover:text-slate-100"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Primary Submit Action Row */}
           <div className="flex flex-col justify-between gap-3 border-t border-slate-800/80 pt-5 sm:flex-row sm:items-center">

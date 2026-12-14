@@ -1,11 +1,12 @@
 import { Plus, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { ScopeBucket } from '../types/mission';
 import { DEFAULT_KILL_TRAP_REASON } from '../utils/scopeOperations';
 
 interface AddScopeItemFormProps {
   bucket: ScopeBucket;
+  openRequestNonce?: number;
   onAdd: (input: {
     bucket: ScopeBucket;
     title: string;
@@ -49,13 +50,23 @@ const BUCKET_META: Record<
   },
 };
 
-export function AddScopeItemForm({ bucket, onAdd }: AddScopeItemFormProps) {
+export function AddScopeItemForm({
+  bucket,
+  openRequestNonce = 0,
+  onAdd,
+}: AddScopeItemFormProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [estimatedHours, setEstimatedHours] = useState('');
   const [trapReason, setTrapReason] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (openRequestNonce > 0) {
+      setIsOpen(true);
+    }
+  }, [openRequestNonce]);
 
   const meta = BUCKET_META[bucket];
 

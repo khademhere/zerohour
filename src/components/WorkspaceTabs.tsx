@@ -4,6 +4,7 @@ import type { WorkspaceTab } from '../types/mission';
 
 interface WorkspaceTabsProps {
   activeTab: WorkspaceTab;
+  isPanicModeActive?: boolean;
   onSelectTab: (tab: WorkspaceTab) => void;
 }
 
@@ -20,11 +21,19 @@ const TABS: TabItem[] = [
   { id: 'crisis', label: 'Crisis Recovery', icon: AlertOctagon },
 ];
 
-export function WorkspaceTabs({ activeTab, onSelectTab }: WorkspaceTabsProps) {
+export function WorkspaceTabs({
+  activeTab,
+  isPanicModeActive = false,
+  onSelectTab,
+}: WorkspaceTabsProps) {
   return (
     <nav
       aria-label="Mission workspaces"
-      className="border-b border-slate-800/80 bg-[#0D1320] lg:sticky lg:top-14 lg:z-20"
+      className={`border-b transition-colors lg:sticky lg:z-20 ${
+        isPanicModeActive
+          ? 'border-red-500/35 bg-[#120D14] lg:top-[92px]'
+          : 'border-slate-800/80 bg-[#0D1320] lg:top-14'
+      }`}
     >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6">
         <div
@@ -42,7 +51,9 @@ export function WorkspaceTabs({ activeTab, onSelectTab }: WorkspaceTabsProps) {
               : 'border-emerald-500 text-slate-50';
 
             const inactiveClasses = isCrisis
-              ? 'border-transparent text-slate-400 hover:border-red-500/40 hover:text-red-200'
+              ? isPanicModeActive
+                ? 'border-transparent text-red-300/90 hover:border-red-500/50 hover:text-red-200'
+                : 'border-transparent text-slate-400 hover:border-red-500/40 hover:text-red-200'
               : 'border-transparent text-slate-400 hover:border-slate-700 hover:text-slate-200';
 
             return (
@@ -60,6 +71,12 @@ export function WorkspaceTabs({ activeTab, onSelectTab }: WorkspaceTabsProps) {
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{tab.label}</span>
+                {isCrisis && isPanicModeActive && (
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full bg-red-500 animate-pulse"
+                    aria-label="Panic Mode active"
+                  />
+                )}
               </button>
             );
           })}

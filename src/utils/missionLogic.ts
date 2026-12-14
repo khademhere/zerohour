@@ -196,6 +196,56 @@ function isValidCustomMission(value: unknown): value is DemoMission {
   );
 }
 
+function isValidSurvivalPivotPlan(value: unknown): value is NonNullable<PersistedStage1State['panicByMission'][string]['pivotPlan']> {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  const p = value as Record<string, unknown>;
+  const validKeepMock = (arr: unknown): boolean =>
+    Array.isArray(arr) &&
+    arr.every(
+      (item) =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as Record<string, unknown>).feature === 'string' &&
+        typeof (item as Record<string, unknown>).reason === 'string',
+    );
+
+  const validSteps = (arr: unknown): boolean =>
+    Array.isArray(arr) &&
+    arr.every(
+      (item) =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as Record<string, unknown>).id === 'string' &&
+        typeof (item as Record<string, unknown>).title === 'string' &&
+        typeof (item as Record<string, unknown>).detail === 'string',
+    );
+
+  const validQA = (arr: unknown): boolean =>
+    Array.isArray(arr) &&
+    arr.every(
+      (item) =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as Record<string, unknown>).id === 'string' &&
+        typeof (item as Record<string, unknown>).question === 'string' &&
+        typeof (item as Record<string, unknown>).answer === 'string',
+    );
+
+  return (
+    typeof p.id === 'string' &&
+    (p.source === 'ai' || p.source === 'preset') &&
+    typeof p.crisisSummary === 'string' &&
+    typeof p.headline === 'string' &&
+    typeof p.generatedAt === 'string' &&
+    validKeepMock(p.keepLive) &&
+    validKeepMock(p.mockCleanly) &&
+    validSteps(p.fallbackSteps) &&
+    validQA(p.judgeQA)
+  );
+}
+
 export function buildDefaultScopeMap(missions: DemoMission[]): Record<string, ScopeItem[]> {
   const map: Record<string, ScopeItem[]> = {};
   for (const mission of missions) {
@@ -243,6 +293,7 @@ export function parseStoredState(
     scopeByMission: { ...defaultScopeByMission },
     phasesByMission: { ...defaultPhasesByMission },
     timersByMission: { ...defaultTimersByMission },
+    panicByMission: {},
   };
 
   if (!rawJson) {
@@ -341,6 +392,34 @@ export function parseStoredState(
       }
     }
 
+    const panicByMission: PersistedStage1State['panicByMission'] = {};
+    if (record.panicByMission && typeof record.panicByMission === 'object') {
+      const storedPanic = record.panicByMission as Record<string, unknown>;
+      for (const id of allValidIds) {
+        const candidate = storedPanic[id];
+        if (candidate && typeof candidate === 'object') {
+          const entry = candidate as Record<string, unknown>;
+          const pivotPlan = isValidSurvivalPivotPlan(entry.pivotPlan)
+            ? {
+                ...entry.pivotPlan,
+                fallbackSteps: entry.pivotPlan.fallbackSteps.map((step) => ({
+                  ...step,
+                  done: Boolean(step.done),
+                })),
+              }
+            : null;
+          panicByMission[id] = {
+            isActive: Boolean(entry.isActive) && pivotPlan !== null,
+            selectedCrisis:
+              typeof entry.selectedCrisis === 'string' ? entry.selectedCrisis : '',
+            pivotPlan,
+            activatedAt:
+              typeof entry.activatedAt === 'string' ? entry.activatedAt : undefined,
+          };
+        }
+      }
+    }
+
     return {
       activeMissionId: missionId,
       activeTab,
@@ -348,6 +427,7 @@ export function parseStoredState(
       scopeByMission,
       phasesByMission,
       timersByMission,
+      panicByMission,
     };
   } catch {
     return fallback;

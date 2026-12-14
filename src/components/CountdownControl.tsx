@@ -154,9 +154,7 @@ export function CountdownControl({
           disabled={isZero && !isRunning}
           aria-label={isRunning ? 'Pause countdown' : 'Resume countdown'}
           title={isRunning ? 'Pause countdown' : 'Resume countdown'}
-          className={`inline-flex items-center justify-center rounded text-slate-300 transition-colors hover:bg-slate-800/90 hover:text-slate-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:cursor-not-allowed disabled:opacity-40 ${
-            compact ? 'h-6 w-6' : 'h-6 w-6'
-          }`}
+          className="inline-flex h-7 w-7 items-center justify-center rounded text-slate-300 transition-colors hover:bg-slate-800/90 hover:text-slate-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {isRunning ? (
             <Pause className="h-3 w-3" aria-hidden="true" />
@@ -171,9 +169,9 @@ export function CountdownControl({
           aria-label="Adjust countdown timer"
           aria-expanded={isOpen}
           title="Adjust remaining time"
-          className={`inline-flex items-center justify-center rounded text-slate-300 transition-colors hover:bg-slate-800/90 hover:text-slate-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 ${
+          className={`inline-flex h-7 w-7 items-center justify-center rounded text-slate-300 transition-colors hover:bg-slate-800/90 hover:text-slate-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 ${
             isOpen ? 'bg-slate-800 text-slate-50' : ''
-          } ${compact ? 'h-6 w-6' : 'h-6 w-6'}`}
+          }`}
         >
           <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
         </button>
@@ -184,7 +182,7 @@ export function CountdownControl({
         <div
           role="dialog"
           aria-label="Countdown timer controls"
-          className="absolute right-0 top-full z-40 mt-2 w-64 rounded-lg border border-slate-700/90 bg-[#0F1522] p-3.5 shadow-xl shadow-black/50"
+          className="absolute right-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-slate-700/90 bg-[#0F1522] p-3.5 shadow-xl shadow-black/50"
         >
           <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
             <div>

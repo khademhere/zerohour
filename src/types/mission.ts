@@ -81,6 +81,45 @@ export interface PersistedStage1State {
   scopeByMission: Record<string, ScopeItem[]>;
   phasesByMission: Record<string, TimelinePhase[]>;
   timersByMission: Record<string, MissionTimerState>;
+  panicByMission: Record<string, MissionPanicState>;
+}
+
+export interface KeepVsMockItem {
+  feature: string;
+  reason: string;
+}
+
+export interface FallbackStep {
+  id: string;
+  title: string;
+  detail: string;
+  ownerHint?: string;
+  done: boolean;
+}
+
+export interface JudgeQA {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export interface SurvivalPivotPlan {
+  id: string;
+  source: 'ai' | 'preset';
+  crisisSummary: string;
+  headline: string;
+  generatedAt: string;
+  keepLive: KeepVsMockItem[];
+  mockCleanly: KeepVsMockItem[];
+  fallbackSteps: FallbackStep[];
+  judgeQA: JudgeQA[];
+}
+
+export interface MissionPanicState {
+  isActive: boolean;
+  selectedCrisis: string;
+  pivotPlan: SurvivalPivotPlan | null;
+  activatedAt?: string;
 }
 
 export interface MissionDraftTeammate {

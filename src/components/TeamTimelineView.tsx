@@ -69,6 +69,18 @@ export function TeamTimelineView({
     [mission.phases],
   );
 
+  const visibleTaskCount = useMemo(
+    () => visiblePhases.reduce((acc, p) => acc + p.tasks.length, 0),
+    [visiblePhases],
+  );
+
+  const hasActiveFilter = selectedTeammateId !== null || selectedPhaseId !== null;
+
+  const clearAllFilters = () => {
+    setSelectedTeammateId(null);
+    setSelectedPhaseId(null);
+  };
+
   const selectedTeammate = selectedTeammateId
     ? mission.roster.find((m) => m.id === selectedTeammateId) ?? null
     : null;
@@ -258,6 +270,33 @@ export function TeamTimelineView({
         </div>
       </div>
 
+      {/* Global Empty Filter State when Active Filters Match Zero Tasks */}
+      {hasActiveFilter && visibleTaskCount === 0 && (
+        <div
+          data-testid="timeline-empty-filter"
+          className="flex flex-col items-center justify-between gap-3 rounded-lg border border-dashed border-amber-500/40 bg-[#14141D] px-5 py-6 text-center sm:flex-row sm:text-left"
+        >
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-slate-100">
+              No tasks in this filter
+            </p>
+            <p className="text-xs text-slate-400">
+              {selectedTeammate
+                ? `${selectedTeammate.name} currently has no tasks matching the selected phase filter.`
+                : 'No tasks match the active timeline filter.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="timeline-show-all-button"
+            onClick={clearAllFilters}
+            className="inline-flex h-9 shrink-0 items-center rounded-md border border-emerald-500/55 bg-emerald-600/20 px-3.5 text-xs font-semibold text-emerald-200 whitespace-nowrap transition-colors hover:bg-emerald-600/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+          >
+            Show All Tasks
+          </button>
+        </div>
+      )}
+
       {/* Time-Boxed Phases */}
       <div className="space-y-4">
         {visiblePhases.map((phase) => {
@@ -315,10 +354,21 @@ export function TeamTimelineView({
 
               {/* Phase Tasks Grid or Empty Filter State */}
               {phase.tasks.length === 0 ? (
-                <div className="px-4 py-6 text-center text-xs text-slate-500 sm:px-5">
-                  {selectedTeammate
-                    ? `No tasks assigned to ${selectedTeammate.name} in ${phase.name}.`
-                    : `No tasks scheduled in ${phase.name} yet.`}
+                <div className="flex flex-col items-center justify-center gap-2 px-4 py-6 text-center text-xs text-slate-400 sm:px-5">
+                  <p>
+                    {selectedTeammate
+                      ? `No tasks in this filter for ${selectedTeammate.name} during ${phase.name}.`
+                      : `No tasks scheduled in ${phase.name} yet.`}
+                  </p>
+                  {hasActiveFilter && (
+                    <button
+                      type="button"
+                      onClick={clearAllFilters}
+                      className="inline-flex h-7 items-center rounded border border-slate-700 bg-[#121927] px-2.5 text-[11px] font-medium text-emerald-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-200"
+                    >
+                      Show All Tasks
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div
